@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeCraftHub | Learning Dashboard</title>
+<style>
+:root{font-family:system-ui,-apple-system,sans-serif;color:#182239;background:#f4f6fb;line-height:1.5;--accent:#4338ca;--muted:#53627a;--border:#dce2ed}*{box-sizing:border-box}body{margin:0}header{background:#18223b;color:#fff;padding:20px max(24px,calc((100% - 1160px)/2));display:flex;align-items:center;gap:14px}.logo{background:#635bdb;border-radius:12px;padding:10px;font-weight:800;font-size:22px}header h1{font-size:22px;margin:0}header p{font-size:13px;color:#cbd5e1;margin:0}main{max-width:1200px;margin:auto;padding:32px 20px}.heading,.toolbar,.actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.heading{justify-content:space-between;margin-bottom:22px}h2,h3,p{margin:0 0 10px}h2{font-size:26px}h3{font-size:18px}p,.muted{color:var(--muted)}.eyebrow{font-size:12px;letter-spacing:.12em;font-weight:700;color:var(--accent);text-transform:uppercase}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.card,.panel{background:#fff;border:1px solid var(--border);border-radius:15px;padding:20px;box-shadow:0 3px 12px #17233b08}.stats strong{display:block;font-size:32px;margin-top:5px;color:var(--accent)}.panel{margin-top:20px}progress{width:100%;height:16px;accent-color:var(--accent)}button,input,select,textarea{font:inherit;border-radius:8px;min-height:44px;padding:10px 13px}button{border:0;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}button:hover{filter:brightness(.92)}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #818cf8;outline-offset:2px}input,select,textarea{border:1px solid #aab5c8;background:#fff;color:#182239;max-width:100%}.secondary{background:#e8edf6;color:#273650}.delete{background:#b91c1c}label{display:block;font-weight:600;margin:12px 0 5px}form input,form select,form textarea{width:100%}form .actions{margin-top:18px}.courses{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px;margin-top:18px}.course h3,.course p{overflow-wrap:anywhere;white-space:pre-wrap}.course{display:flex;flex-direction:column;align-items:flex-start;gap:8px}.course .actions{margin-top:auto;padding-top:10px;width:100%;border-top:1px solid var(--border)}.badge{display:inline-block;border-radius:20px;padding:4px 10px;font-size:13px;font-weight:600;background:#e2e8f0;color:#334155}.in-progress{background:#fef3c7;color:#92400e}.completed{background:#dcfce7;color:#166534}#message{min-height:24px;margin:14px 0;color:#166534}#message.error{color:#b91c1c}#search{flex:1;min-width:180px}.empty{padding:24px;text-align:center;color:var(--muted);grid-column:1/-1}footer{text-align:center;padding:20px;color:var(--muted)}[hidden]{display:none!important}@media(max-width:680px){main{padding:20px 14px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.card,.panel{padding:15px}.toolbar>*{width:100%}.heading>button{width:100%}}
+</style>
+</head>
+<body>
+<header><div class="logo" aria-hidden="true">&lt;/&gt;</div><div><h1>CodeCraftHub</h1><p>Personalized learning workspace</p></div></header>
+<main>
+<div class="heading"><div><div class="eyebrow">My learning workspace</div><h2>Learning dashboard</h2><p>Build skills, set goals, and track your progress.</p></div><button id="addButton" type="button">+ Add course</button></div>
+<section class="stats" aria-label="Course statistics">
+<div class="card">Total courses<strong id="total">0</strong></div><div class="card">Not started<strong id="notStarted">0</strong></div><div class="card">In progress<strong id="inProgress">0</strong></div><div class="card">Completed<strong id="completed">0</strong></div>
+</section>
+<section class="panel"><h3>Overall learning progress</h3><progress id="progress" max="100" value="0" aria-label="Course completion progress"></progress><p id="progressText">0% completed</p></section>
+<p id="message" role="status" aria-live="polite"></p>
+<section id="formPanel" class="panel" hidden><h2 id="formTitle">Add course</h2><form id="courseForm">
+<input type="hidden" id="courseId">
+<label for="name">Course name</label><input id="name" maxlength="160" required>
+<label for="description">Description</label><textarea id="description" rows="4" maxlength="4000" required></textarea>
+<label for="targetDate">Target completion date</label><input id="targetDate" type="date" required>
+<label for="status">Learning status</label><select id="status" required><option>Not Started</option><option>In Progress</option><option>Completed</option></select>
+<div class="actions"><button id="saveButton" type="submit">Save course</button><button id="cancelButton" type="button" class="secondary">Cancel</button></div></form></section>
+<section class="panel"><h2>My courses</h2><div class="toolbar"><input id="search" type="search" placeholder="Search courses…" aria-label="Search courses"><select id="filter" aria-label="Filter by status"><option value="">All statuses</option><option>Not Started</option><option>In Progress</option><option>Completed</option></select><button id="refreshButton" type="button" class="secondary">Refresh</button></div><p id="loading" hidden>Loading courses…</p><div id="courseList" class="courses" aria-live="polite"></div></section>
+</main><footer>CodeCraftHub · Learn, build, and grow.</footer>
+<script>
+'use strict';
+const API_BASE_URL = 'http://127.0.0.1:5000/api/courses';
+const $ = id => document.getElementById(id);
+let courses = [], busy = false, loadVersion = 0;
+function notify(message, error=false){$('message').textContent=message;$('message').className=error?'error':'';}
+async function api(path='',options={}){
+  const response=await fetch(API_BASE_URL+path,options);
+  const data=await response.json().catch(()=>null);
+  if(!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
+  if(data===null) throw new Error('Unexpected API response.');
+  return data;
+}
+async function loadCourses(){
+  const version=++loadVersion; $('loading').hidden=false;
+  try{
+    const data=await api(); if(!Array.isArray(data)) throw new Error('Expected a course array.');
+    if(version!==loadVersion)return false;
+    courses=data;renderCourses();updateStats();return true;
+  }catch(error){if(version===loadVersion)notify('Could not load courses. Check that Flask is running. '+error.message,true);return false;}
+  finally{if(version===loadVersion)$('loading').hidden=true;}
+}
+function updateStats(){
+  const count=status=>courses.filter(c=>c.status===status).length;
+  $('total').textContent=courses.length;$('notStarted').textContent=count('Not Started');$('inProgress').textContent=count('In Progress');$('completed').textContent=count('Completed');
+  const percent=courses.length?Math.round(count('Completed')/courses.length*100):0;$('progress').value=percent;$('progressText').textContent=`${percent}% completed`;
+}
+function element(tag,content,cls=''){const el=document.createElement(tag);el.textContent=content;el.className=cls;return el;}
+function renderCourses(){
+  const list=$('courseList');list.replaceChildren();const query=$('search').value.trim().toLowerCase(),filter=$('filter').value;
+  const filtered=courses.filter(c=>(c.name+' '+c.description).toLowerCase().includes(query)&&(!filter||c.status===filter));
+  if(!filtered.length){list.append(element('p','No courses found. Add a course or adjust your filters.','empty'));return;}
+  for(const c of filtered){
+    const card=element('article','','card course');const actions=element('div','','actions');
+    const edit=element('button','Edit','secondary'),remove=element('button','Delete','delete');edit.type=remove.type='button';edit.disabled=remove.disabled=busy;
+    edit.addEventListener('click',()=>editCourse(c.id));remove.addEventListener('click',()=>deleteCourse(c.id,c.name));actions.append(edit,remove);
+    card.append(element('span',c.status,'badge '+c.status.toLowerCase().replaceAll(' ','-')),element('h3',c.name),element('p',c.description),element('p','Target: '+c.target_completion_date),actions);list.append(card);
+  }
+}
+function setBusy(value){busy=value;for(const id of ['saveButton','addButton','cancelButton','refreshButton'])$(id).disabled=value;renderCourses();}
+function openForm(c=null){
+  $('courseForm').reset();$('courseId').value=c?c.id:'';$('formTitle').textContent=c?'Edit course':'Add course';
+  if(c){$('name').value=c.name;$('description').value=c.description;$('targetDate').value=c.target_completion_date;$('status').value=c.status;}
+  $('formPanel').hidden=false;$('name').focus();
+}
+async function editCourse(id){if(busy)return;setBusy(true);try{openForm(await api('/'+id));}catch(error){notify(error.message,true);}finally{setBusy(false);}}
+$('courseForm').addEventListener('submit',async event=>{
+  event.preventDefault();if(busy)return;const id=$('courseId').value;
+  const course={name:$('name').value.trim(),description:$('description').value.trim(),target_completion_date:$('targetDate').value,status:$('status').value};
+  if(!course.name||!course.description||!course.target_completion_date||!['Not Started','In Progress','Completed'].includes(course.status)){notify('All fields and a valid status are required.',true);return;}
+  setBusy(true);try{
+    await api(id?'/'+id:'',{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(course)});
+    $('formPanel').hidden=true;if(await loadCourses())notify(id?'Course updated successfully.':'Course created successfully.');
+  }catch(error){notify(error.message,true);}finally{setBusy(false);}
+});
+async function deleteCourse(id,name){
+  if(busy||!confirm(`Delete "${name}" permanently?`))return;
+  setBusy(true);try{await api('/'+id,{method:'DELETE'});if(await loadCourses())notify('Course deleted successfully.');}catch(error){notify(error.message,true);}finally{setBusy(false);}
+}
+$('addButton').addEventListener('click',()=>openForm());$('cancelButton').addEventListener('click',()=>{$('formPanel').hidden=true;});$('refreshButton').addEventListener('click',async()=>{if(await loadCourses())notify('Courses refreshed.');});$('search').addEventListener('input',renderCourses);$('filter').addEventListener('change',renderCourses);
+loadCourses();
+</script>
+</body>
+</html>
